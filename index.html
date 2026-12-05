@@ -784,6 +784,7 @@ I18N.add('en',{
 document.documentElement.lang=I18N.lang;I18N.dom();
 /* daily-challenge English strings (loaded right after g0en.js so TRN() in g15 sees them) */
 I18N.add('en',{
+'Átugrás ›':'Skip ›','Átugrás: tartsd lenyomva az <kbd>S</kbd> gombot':'Skip: hold the <kbd>S</kbd> key',
 'II. világháború':'World War II','Harckocsik, dzsipek, bombázók':'Tanks, jeeps, bombers',
 'Napi kihívás':'Daily challenge','NAPI KIHÍVÁS':'DAILY CHALLENGE',
 'Első nap':'Day one','Teljesíts 1 napi kihívást.':'Complete 1 daily challenge.',
@@ -10445,8 +10446,10 @@ function cineTick(dt){const t=CINE.t,tau=CINE.tau,rn=CINE.rnd,px=CINE.px,ms=MS.r
 /* ---------- flow ---------- */
 function cineSwallow(){CINE.swallow=performance.now()+450;}
 window.addEventListener('click',e=>{if(performance.now()<CINE.swallow){e.stopPropagation();e.preventDefault();}},true);
-function cineKey(e){if(!CINE.on)return;e.stopImmediatePropagation();e.preventDefault();if(e.repeat)return;if(CINE.gate){cineBegin();return;}}// no skipping (owner request)
-function cinePtr(e){if(!CINE.on||CINE.gate)return;if(e.target&&e.target.closest&&e.target.closest('#cinegate'))return;cineSwallow();}// no skipping
+function cineSkip(){if(!CINE.on||CINE.gate||CINE.skipping||CINE.cap)return;CINE.skipping=true;cineSwallow();fadeTo(()=>{CINE.skipping=false;introEnd(true);});}
+const SKH={on:false,t:0};// hold S for 3 s (desktop) or tap the on-screen button (touch) to skip the intro / outro
+function cineKey(e){if(!CINE.on)return;e.stopImmediatePropagation();e.preventDefault();if(CINE.gate){if(!e.repeat)cineBegin();return;}if(e.code==='KeyS'){if(!SKH.on){SKH.on=true;SKH.t=0;SKH.ts=performance.now();}}}
+function cinePtr(e){if(!CINE.on||CINE.gate)return;if(e.target&&e.target.closest&&(e.target.closest('#cinegate')||e.target.closest('#cineskip2')))return;cineSwallow();}
 window.addEventListener('keydown',cineKey,true);window.addEventListener('pointerdown',cinePtr,true);
 function introStart(opt){opt=opt||{};CINE.cap=!!opt.capture;cineStage(opt);CINE.on=true;CINE.rockOn=false;CINE.menuAt=0;CINE.wdist=0;CINE.wx=null;
   if(opt.capture||opt.direct){cineBegin(opt.capture);return;}
@@ -11352,9 +11355,10 @@ function o30GateEl(){let gt=$('#o30gate');if(gt)return gt;const st=document.crea
     '#o30gate .gplay:after{content:"";margin-left:8px;border-left:30px solid #2a1600;border-top:19px solid transparent;border-bottom:19px solid transparent}#o30gate .gt{font-weight:900;font-size:clamp(22px,5vw,34px);text-shadow:0 3px 0 #ff4f7b,0 6px 18px rgba(0,0,0,.5)}#o30gate .gs{margin-top:10px;font-weight:700;font-size:14px;opacity:.8}';
   document.head.appendChild(st);gt=document.createElement('div');gt.id='o30gate';gt.innerHTML=TRN('<div class="gbox"><div class="gplay"></div><div class="gt">Kattints az outróhoz</div><div class="gs">hanggal indul · bármely gomb is jó</div></div>');document.body.appendChild(gt);
   gt.addEventListener('pointerdown',e=>{e.preventDefault();cineSwallow();if(O30.on&&O30.gate){O30.gate=false;gt.classList.remove('on');o30BeginWhenReady();}});return gt;}
-// input is swallowed while the outro plays (not skippable); a key on the gate starts it
-window.addEventListener('keydown',e=>{if(!O30.on)return;e.stopImmediatePropagation();e.preventDefault();if(e.repeat)return;if(O30.gate){O30.gate=false;o30GateEl().classList.remove('on');o30BeginWhenReady();}},true);
-window.addEventListener('pointerdown',e=>{if(!O30.on||O30.gate)return;cineSwallow();e.stopImmediatePropagation();},true);
+// input is swallowed while the outro plays; hold S for 3 s (or tap the skip button on touch) ends it; a key on the gate starts it
+function outroSkip(){if(!O30.on||O30.gate||O30.wait||O30.skipping||O30.cap)return;O30.skipping=true;cineSwallow();const go=()=>{O30.skipping=false;outroEnd();};if(fadeBusy)setTimeout(go,350);else fadeTo(go);}
+window.addEventListener('keydown',e=>{if(!O30.on)return;e.stopImmediatePropagation();e.preventDefault();if(O30.gate){if(!e.repeat){O30.gate=false;o30GateEl().classList.remove('on');o30BeginWhenReady();}return;}if(e.code==='KeyS'){if(!SKH.on){SKH.on=true;SKH.t=0;SKH.ts=performance.now();}}},true);
+window.addEventListener('pointerdown',e=>{if(!O30.on||O30.gate)return;if(e.target&&e.target.closest&&e.target.closest('#cineskip2'))return;cineSwallow();e.stopImmediatePropagation();},true);
 {const _up=update;update=function(dt){
     if(O30.on){if(O30.gate||O30.wait)O30.t=0;else if(O30.clock&&A.ctx&&A.ctx.state==='running')O30.t=Math.max(0,A.ctx.currentTime-O30.a0);else O30.t+=dt;o30Adapt();
       G.time+=dt;PS.update(dt);PG.update(dt);smokeUpdate(dt);if(typeof achTick==='function')achTick(dt);if(bannerT>0){bannerT-=dt;if(bannerT<=0)$('#banner').classList.remove('on');}cineSizeOv();o30Tick(dt);
@@ -11540,6 +11544,8 @@ function bicorneTrim(){const pts=[];const c1=new THREE.CubicBezierCurve(new THRE
     out.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(v),60,0.013,6,false));}return out;}
 // g14's accGeo knows the old items; new ids are added here
 {const _acc=accGeo;accGeo=function(id){return shopAccGeo(id)||_acc(id);};}
+// g14 runs applySkin() while it loads (before this wrapper exists): a saved new-shop hat/glasses id was cached as an EMPTY geometry (invisible after reload). Drop the early cache and re-apply.
+{for(const k of Object.keys(SKC.acc))delete SKC.acc[k];applySkin();}
 function flameGeo(){if(SHG.flame)return SHG.flame;const b=new Bld();for(const sx of[-1,1]){b.cone(0.052,0.26,0xff7a1a,sx*0.12,-0.13,0.3,{rx:PI,seg:12});b.cone(0.03,0.17,0xfff0a0,sx*0.12,-0.085,0.3,{rx:PI,seg:10});}return SHG.flame=b.merge();}
 
 /* ---------------- rig: one function dresses the in-game Pötty AND the thumbnail mannequin ---------------- */
@@ -12795,6 +12801,33 @@ function strafeTick(dt){
 setTimeout(()=>Object.assign(window.__VHY,{STRF,strafeTick}),0);
 const WWF={sandbagHQ,hedgehogHQ,wireHQ,oilDrumHQ,ammoCratesHQ,ruinPileHQ,ruinedWallHQ,searchlightHQ,fighterHQ,bomberHQ,bombG,lampPostWW,pillboxHQ,watchtowerHQ};
 setTimeout(()=>Object.assign(window.__VHY,{WWF,wwGeo(f,...a){const b=new Bld();f(b,...a);return b.merge();}}),0);
+
+/* size-comparison hook: aircraft that are not lane vehicles can be fetched through vehicle(kind) at their in-game scale */
+{const _vh=vehicle;const SPEC={zeppelin:[zeppelinHQ,1.3],bomber:[bomberHQ,1.3],fighter:[fighterHQ,0.9]};vehicle=function(kind,v){const sp=SPEC[kind];if(sp)return vsc('wwspec_'+kind,b=>sp[0](b),sp[1]);return _vh.apply(this,arguments);};}
+/* ================= g37: SKIP for the intro and the outro =================
+   Desktop: HOLD the S key for 3 s (a fill bar shows the progress; no accidental skips). Touch: tap the "Átugrás ›" button.
+   A hint pill is shown during the cutscenes on every device. */
+(function(){
+  const TOUCH=(window.matchMedia&&matchMedia('(pointer: coarse)').matches)||('ontouchstart' in window);
+  const st=document.createElement('style');
+  st.textContent='#cineskip2{position:fixed;right:calc(16px + var(--safeR,0px));top:calc(16px + var(--safeT,0px));z-index:39;display:none;overflow:hidden;font:800 15px system-ui,"Segoe UI",Arial;color:#fff;background:rgba(20,17,43,.74);border:2px solid rgba(255,255,255,.55);padding:10px 20px;border-radius:999px;letter-spacing:.3px;box-shadow:0 4px 0 rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent;backdrop-filter:blur(6px);user-select:none;touch-action:manipulation;pointer-events:none}'+
+   '#cineskip2.touch{pointer-events:auto;cursor:pointer;font-size:17px;padding:12px 24px}#cineskip2.on{display:block;animation:cs2in .5s ease both}#cineskip2 .t{position:relative;z-index:1}#cineskip2 kbd{display:inline-block;background:#fff;color:#2a1600;border-radius:6px;padding:1px 8px;margin:0 3px;font:900 14px system-ui}'+
+   '#cineskip2 i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ffb703,#ffe066);opacity:.85;z-index:0}@keyframes cs2in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}';
+  document.head.appendChild(st);
+  const b=document.createElement('div');b.id='cineskip2';b.setAttribute('role','button');
+  b.innerHTML='<i></i><span class="t">'+(TOUCH?TRN('Átugrás ›'):TRN('Átugrás: tartsd lenyomva az <kbd>S</kbd> gombot'))+'</span>';document.body.appendChild(b);
+  if(TOUCH)b.classList.add('touch');
+  const bar=b.querySelector('i');let phase=0;
+  b.addEventListener('pointerdown',e=>{if(!TOUCH)return;e.preventDefault();e.stopPropagation();skipNow();});
+  function skipNow(){SKH.on=false;SKH.t=0;bar.style.width='0';if(phase===1)cineSkip();else if(phase===2)outroSkip();}
+  window.addEventListener('keyup',e=>{if(e.code==='KeyS'){SKH.on=false;SKH.t=0;bar.style.width='0';}},true);
+  window.addEventListener('blur',()=>{SKH.on=false;SKH.t=0;bar.style.width='0';});
+  function vis(dt){const p=(typeof CINE!=='undefined'&&CINE.on&&!CINE.gate&&!CINE.cap&&!CINE.skipping)?1:((typeof O30!=='undefined'&&O30.on&&!O30.gate&&!O30.wait&&!O30.cap&&!O30.skipping)?2:0);
+    if(p!==phase){phase=p;b.classList.toggle('on',p>0);SKH.on=false;SKH.t=0;bar.style.width='0';}
+    if(p&&SKH.on){SKH.t=(performance.now()-SKH.ts)/1000;bar.style.width=Math.min(100,SKH.t/3*100)+'%';if(SKH.t>=3)skipNow();}}
+  {const _u=update;update=function(dt){const r=_u(dt);vis(dt);return r;};}
+  setTimeout(()=>{if(window.__VHY)Object.assign(window.__VHY,{cineSkip,outroSkip,SKH});},0);
+})();
 /* ================= gdaily: NAPI KIHÍVÁS (daily challenge, +100 coin, trophies 1/3/7/30) =================
    State vhy_daily {day, k (challenge id), n (progress), done, bc/br (coins/rows baseline of the day), total (completed days), last (day key of last completion)}.
    The challenge is picked from the local date, so it is the same for everybody on a given day. Hooks wrap levelClear/achTick (like g15). */
